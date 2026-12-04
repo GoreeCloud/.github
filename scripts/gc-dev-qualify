@@ -1,0 +1,111 @@
+#!/usr/bin/python3
+"""Extended synthetic development qualification. No production keys or source."""
+import argparse
+import datetime
+import stat
+import json
+import os
+import pathlib
+import secrets
+import subprocess
+import tempfile
+
+def db_status(directory, now=None):
+    """Check local Trivy database metadata freshness, not publisher authenticity."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    def result(state, **extra):
+        return {"status":state, **extra}
+    try:
+        meta = directory / "metadata.json"
+        database = directory / "trivy.db"
+        m = meta.lstat()
+        b = database.lstat()
+        if not stat.S_ISREG(m.st_mode) or not stat.S_ISREG(b.st_mode):
+            return result("invalid")
+        if not 0 < m.st_size <= 16384 or b.st_size <= 0:
+            return result("invalid")
+        with meta.open("rb") as handle:
+            data = json.loads(handle.read(16385))
+        if not isinstance(data, dict) or type(data.get("Version")) is not int or data["Version"] != 2:
+            return result("invalid")
+        def timestamp(key):
+            value = data[key]
+            if not isinstance(value, str) or not 1 <= len(value) <= 80:
+                raise ValueError("invalid timestamp")
+            t = datetime.datetime.fromisoformat(value.replace("Z","+00:00"))
+            if t.tzinfo is None:
+                raise ValueError("timezone required")
+            return t.astimezone(datetime.timezone.utc)
+        updated, next_update, downloaded = (timestamp(k) for k in ("UpdatedAt","NextUpdate","DownloadedAt"))
+        tolerance = datetime.timedelta(minutes=5)
+        if updated > now+tolerance or downloaded > now+tolerance or downloaded < updated-tolerance or next_update <= updated:
+            return result("invalid")
+        fields = {"updated_at":updated.isoformat(),"next_update":next_update.isoformat(),"downloaded_at":downloaded.isoformat(),"database_bytes":b.st_size}
+        if now >= next_update or now-updated > datetime.timedelta(hours=48):
+            return result("stale", **fields)
+        return result("fresh", **fields)
+    except FileNotFoundError:
+        return result("missing")
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return result("invalid")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--android", action="store_true", help="Opt in to a temporary USB virtual-display preview (no recording/control)")
+    parser.add_argument("--db-status", action="store_true", help="Read Trivy DB freshness metadata only; no scans or downloads")
+    args = parser.parse_args()
+    if args.db_status and args.android:
+        parser.error("--db-status cannot be combined with --android")
+    cache = pathlib.Path.home()/".cache/trivy"
+    freshness = db_status(cache/"db")
+    if args.db_status:
+        print(json.dumps(freshness,indent=2))
+        return 0 if freshness["status"]=="fresh" else 1
+    env = dict(os.environ, SEMGREP_SEND_METRICS="off", SEMGREP_ENABLE_VERSION_CHECK="0", SYFT_CHECK_FOR_APP_UPDATE="false")
+    results = []
+    def run(argv, cwd=None, environment=None, timeout=60):
+        return subprocess.run(argv, cwd=cwd, env=environment or env, capture_output=True, text=True, timeout=timeout)
+    def check(name, test):
+        try:
+            passed = bool(test())
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            passed = False
+        results.append({"check":name,"status":"pass" if passed else "fail"})
+    def offline(argv, cwd=None, environment=None, timeout=60):
+        return run(["unshare","-Urn",*argv],cwd,environment,timeout)
+    def scan_ok(root):
+        p = offline(["trivy","fs","--cache-dir",str(cache),"--config","","--scanners","vuln","--skip-db-update","--skip-java-db-update","--skip-check-update","--offline-scan","--disable-telemetry","--skip-version-check","--format","json","--exit-code","42",str(root)],root)
+        return p.returncode == 42 and any(v.get("PkgName") == "lodash" for r in json.loads(p.stdout).get("Results",[]) for v in r.get("Vulnerabilities",[]))
+    def signing_ok(root):
+        localenv = dict(env,COSIGN_PASSWORD=secrets.token_hex(32))
+        (root/"artifact.txt").write_text("synthetic fixture\n")
+        for cmd in (["cosign","generate-key-pair"],["cosign","signing-config","create","--out","config.json"],["cosign","sign-blob","--key","cosign.key","--signing-config","config.json","--bundle","bundle.json","artifact.txt"]):
+            if offline(cmd,root,localenv).returncode: return False
+        verify = ["cosign","verify-blob","--key","cosign.pub","--bundle","bundle.json","--insecure-ignore-tlog","artifact.txt"]
+        if offline(verify,root,localenv).returncode: return False
+        (root/"artifact.txt").write_text("modified fixture\n")
+        return offline(verify,root,localenv).returncode != 0
+    def android_ok():
+        state = run(["adb","-d","get-state"])
+        if state.returncode or state.stdout.strip() != "device": return False
+        p=run(["timeout","--signal=TERM","--kill-after=3s","20s","scrcpy","-d","--new-display=640x480/160","--no-control","--no-audio","--no-clipboard-autosync","--no-power-on","--time-limit=3","--window-title=GoreeCloud synthetic display QA"],timeout=25)
+        log=p.stdout+p.stderr
+        # Verify preview actually rendered and stopped, not merely display enumeration.
+        return p.returncode == 0 and "640x480" in log and "Texture" in log and "Time limit reached" in log
+    with tempfile.TemporaryDirectory(prefix="gc-dev-qualify-") as tmp:
+        root=pathlib.Path(tmp)
+        dep=root/"dependency"; dep.mkdir()
+        (dep/"package-lock.json").write_text(json.dumps({"name":"gc-fixture","version":"1.0.0","lockfileVersion":2,"requires":True,"packages":{"":{"name":"gc-fixture","version":"1.0.0","dependencies":{"lodash":"4.17.20"}},"node_modules/lodash":{"version":"4.17.20"}},"dependencies":{"lodash":{"version":"4.17.20"}}}))
+        sign=root/"sign"; sign.mkdir()
+        check("existing smoke suite",lambda: run(["gc-dev-check","--json"],timeout=180).returncode==0)
+        check("Trivy vulnerability database freshness",lambda:db_status(cache/"db")["status"]=="fresh")
+        if results[-1]["status"]=="pass":
+            check("network-isolated vulnerability scan",lambda:scan_ok(dep))
+        else:
+            results.append({"check":"network-isolated vulnerability scan","status":"fail","reason":"database unavailable, invalid or stale; explicit refresh required"})
+        check("network-isolated local signing and tamper rejection",lambda:signing_ok(sign))
+        if args.android: check("temporary Android virtual display",android_ok)
+    print(json.dumps({"scope":"synthetic qualification only; no production attestation","checks":results,"android_requested":args.android,"passed":sum(r["status"]=="pass" for r in results),"failed":sum(r["status"]=="fail" for r in results)},indent=2))
+    return int(any(r["status"]=="fail" for r in results))
+
+if __name__=="__main__": raise SystemExit(main())
