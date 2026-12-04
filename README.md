@@ -46,6 +46,10 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 -m py_compile scripts/slopmonster_advisory.py
 ```
 
+## License structure qualification (opt-in)
+
+Run `python3 scripts/license_structure.py /path/to/reviewed/repository` against an explicitly selected local Git repository. The read-only check inspects committed HEAD, requires exactly one readable nonempty root LICENSE or LICENSE.md and an explicit relative README.md link. Exit 0 indicates structural checks pass, 1 indicates findings, and 2 means the repository could not be read. It never executes project code, reads untracked contents, assigns a license, or certifies ownership, correct legal text, compatibility, SPDX metadata, or distribution rights. Existing repository and release safeguards remain unchanged. Synthetic tests exercise positive and negative controls. Adopt as an advisory check before considering a required gate.
+
 ## License and provenance
 
 The first-party GoreeCloud-authored repository source and documentation are licensed under the [MIT License](LICENSE), copyright (c) 2026 GoreeCloud. External SlopMonster source remains owned and separately licensed by its original authors and is downloaded only through the reviewed CI checkout. Other providers' GitHub Actions retain their own licenses and terms.
