@@ -1,0 +1,69 @@
+#!/usr/bin/python3
+"""GoreeCloud local development qualification using synthetic fixtures only."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="Emit non-sensitive test results as JSON")
+    args = parser.parse_args()
+    results = []
+    env = dict(os.environ, SEMGREP_SEND_METRICS="off", SEMGREP_ENABLE_VERSION_CHECK="0", SYFT_CHECK_FOR_APP_UPDATE="false")
+    def check(name, argv, cwd, validate=lambda p: p.returncode == 0):
+        try:
+            if not shutil.which(argv[0]):
+                raise FileNotFoundError(argv[0])
+            p = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=45)
+            passed = bool(validate(p))
+            results.append({"check":name,"status":"pass" if passed else "fail","exit":p.returncode})
+        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+            results.append({"check":name,"status":"fail","exit":None})
+    with tempfile.TemporaryDirectory(prefix="gc-dev-check-") as root:
+        d = Path(root)
+        (d/"fixture.sh").write_text('#!/bin/sh\nprintf "ok\\n"\n')
+        (d/"fixture.bats").write_text('@test "fixture" {\n  [ 1 -eq 1 ]\n}\n')
+        (d/"fixture.py").write_text('print("fixture")\n')
+        (d/"rule.yml").write_text('rules:\n  - id: gc-smoke\n    pattern: print(...)\n    message: fixture\n    languages: [python]\n    severity: INFO\n')
+        (d/"Dockerfile").write_text('FROM scratch\nLABEL maintainer="fixture"\n')
+        (d/"workflow.yml").write_text('name: smoke\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n')
+        (d/"bad.Dockerfile").write_text('FROM ubuntu:latest\n')
+        (d/"bad-workflow.yml").write_text('name: smoke\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@\n')
+        check("shellcheck",["shellcheck","fixture.sh"],d)
+        check("shfmt",["shfmt","-d","fixture.sh"],d)
+        check("bats",["bats","fixture.bats"],d)
+        check("ripgrep",["rg","ok","fixture.sh"],d)
+        check("fd-find",["fdfind","fixture","."],d)
+        check("gitleaks clean fixture",["gitleaks","detect","--no-git","--source",".","--redact","--no-banner"],d)
+        check("hadolint valid",["hadolint","Dockerfile"],d)
+        check("hadolint rejects invalid",["hadolint","bad.Dockerfile"],d,lambda p:p.returncode==1)
+        check("actionlint valid",["actionlint","workflow.yml"],d)
+        check("actionlint rejects invalid",["actionlint","bad-workflow.yml"],d,lambda p:p.returncode==1)
+        check("semgrep local rule",["semgrep","scan","--metrics=off","--disable-version-check","--config","rule.yml","--json","fixture.py"],d,lambda p:p.returncode==0 and len(json.loads(p.stdout)["results"])==1)
+        check("syft local SBOM",["syft","scan","dir:.","-o","syft-json"],d,lambda p:p.returncode==0 and "artifacts" in json.loads(p.stdout))
+        check("trivy local secret scan",["trivy","fs","--scanners","secret","--skip-db-update","--skip-java-db-update","--skip-check-update","--offline-scan","--disable-telemetry","--skip-version-check","--format","json","."],d,lambda p:p.returncode==0 and not any(r.get("Secrets") for r in json.loads(p.stdout).get("Results",[])))
+        probe = d / "positive-control"
+        probe.mkdir()
+        (probe / "fixture.txt").write_text('fixture_token = "ghp_' + "aB3cD5eF7gH9jK2mN4pQ6rS8tU1vW3xY5zA7" + '"\n')
+        check("gitleaks detects synthetic secret",["gitleaks","detect","--no-git","--source",str(probe),"--redact","--no-banner","--exit-code","42"],d,lambda p:p.returncode==42)
+        check("trivy detects synthetic secret",["trivy","fs","--config","","--scanners","secret","--skip-db-update","--skip-java-db-update","--skip-check-update","--offline-scan","--disable-telemetry","--skip-version-check","--secret-config","","--ignorefile","","--exit-code","42","--format","json",str(probe)],d,lambda p:p.returncode==42 and any(r.get("Secrets") for r in json.loads(p.stdout).get("Results",[])))
+        check("cosign availability",["cosign","version"],d)
+        check("scrcpy availability",["scrcpy","--version"],d)
+        check("skopeo availability",["skopeo","--version"],d)
+        # No browser download or external page access in the smoke test.
+        check("playwright CLI",["playwright","--version"],d)
+    failed = sum(x["status"] != "pass" for x in results)
+    if args.json:
+        print(json.dumps({"scope":"synthetic local fixtures; not a production security certification","passed":len(results)-failed,"failed":failed,"checks":results},indent=2))
+    else:
+        for r in results:
+            print(r["status"].upper(),r["check"])
+        print(f"{len(results)-failed}/{len(results)} checks passed")
+    return 1 if failed else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
