@@ -96,6 +96,8 @@ jobs:
                   target.parent.mkdir(parents=True, exist_ok=True)
                   target.write_bytes(source.read_bytes())
                   files.append(rel)
+              policy = pathlib.Path(temp) / "policy.yml"
+              policy.write_text("{}\n")
               def run(label, argv, *, validate=None):
                   result = subprocess.run(argv, cwd=temp, capture_output=True, timeout=180)
                   if result.returncode != 0 or (validate and not validate(result.stdout)):
@@ -109,14 +111,24 @@ jobs:
                   if not paths:
                       print(f"{group}: NOT APPLICABLE (no tracked files)")
                   for path in paths:
-                      run(group, [tool, str(path)])
+                      flags = {"actionlint": ["-config-file", str(policy)], "hadolint": ["--config", str(policy)], "shellcheck": ["--norc"]}[tool]
+                      run(group, [tool, *flags, str(path)])
               empty = pathlib.Path(temp) / "empty.ignore"
               empty.write_text("")
-              run("secret scan", ["trivy", "fs", "--scanners", "secret", "--skip-db-update",
+              secret_args = ["trivy", "fs", "--config", "", "--scanners", "secret", "--skip-db-update",
                   "--skip-java-db-update", "--skip-check-update", "--offline-scan",
                   "--disable-telemetry", "--skip-version-check", "--secret-config", "",
-                  "--ignorefile", str(empty), "--exit-code", "42", "--format", "json", str(stage)])
-              run("SBOM", ["syft", "scan", "dir:" + str(stage), "-o", "syft-json"],
+                  "--ignorefile", str(empty), "--exit-code", "42", "--format", "json"]
+              # Synthetic, deliberately invalid credential-shaped text; never printed or committed as a complete token.
+              probe = pathlib.Path(temp) / "positive-control"
+              probe.mkdir()
+              (probe / "fixture.txt").write_text('fixture_token = "ghp_' + "aB3cD5eF7gH9jK2mN4pQ6rS8tU1vW3xY5zA7" + '"\\n')
+              detection = subprocess.run(secret_args + [str(probe)], cwd=temp, capture_output=True, timeout=180)
+              if detection.returncode != 42 or not any(r.get("Secrets") for r in json.loads(detection.stdout).get("Results", [])):
+                  raise SystemExit("Secret positive control failed")
+              print("Secret positive control: PASS")
+              run("secret scan", secret_args + [str(stage)])
+              run("SBOM", ["syft", "scan", "--config", str(policy), "dir:" + str(stage), "-o", "syft-json"],
                   validate=lambda output: "artifacts" in json.loads(output))
               print(f"Pilot inspected {len(files)} tracked files; not a release or security certification.")
           PY
