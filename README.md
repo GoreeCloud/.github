@@ -27,6 +27,18 @@ The first-party [gc-dev-check](scripts/gc-dev-check) and [gc-dev-qualify](script
 
 These commands are development aids, not production release or security certifications. The freshness check does not authenticate database contents. The disposable offline signing fixture intentionally excludes public transparency-log verification; production policy must not inherit that exclusion. No production credentials or source files are required. The [regression tests](tests/test_development_qualification.py) mock tool execution and use temporary synthetic metadata, without accessing real caches, keys or devices.
 
+## Offline visual comparison
+
+[gc-visual-compare](scripts/gc-visual-compare) compares two explicitly selected, digest-bound single-frame RGB/RGBA PNG screenshots using an existing reviewed Python Pillow installation. It reports exact changed-pixel count, fraction, maximum channel delta and bounding rectangle. Exit 0 means decoded pixels match, 1 means differences exist, and 2 means input or comparison was rejected. Dimensions must match; each input is limited to 16 MiB and 8 million pixels. No network requests, uploads, automatic baseline updates or output screenshots.
+
+```sh
+python3 scripts/gc-visual-compare baseline.png candidate.png \\
+  --baseline-sha256 REVIEWED_BASELINE_SHA256 \\
+  --candidate-sha256 REVIEWED_CANDIDATE_SHA256
+```
+
+Use verified source/build and capture metadata, same viewport/theme/scale/content and comparable runtime conditions; digest matching alone cannot establish those conditions. A matching image does not prove aesthetic quality, accessibility or functional acceptance. Keep baselines owner-approved, private screenshots private, and continue manual visual inspection. The tool does not supersede GC UI's existing browser evidence verifier. Decoder tests require Pillow; hosted standard-library tests explicitly skip those cases when Pillow is unavailable. Real image qualification is performed locally; no package installation implied.
+
 ## Local verification
 
 ```sh
