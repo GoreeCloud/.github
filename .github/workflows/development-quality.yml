@@ -1,0 +1,122 @@
+name: Development quality pilot
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - '.github/workflows/development-quality.yml'
+permissions:
+  contents: read
+jobs:
+  static-quality:
+    if: github.repository_owner == 'GoreeCloud' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, existing shared baseline
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install pinned analysis binaries
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, shutil, tarfile, tempfile, urllib.request
+          base = pathlib.Path(os.environ["RUNNER_TEMP"]) / "gc-quality-bin"
+          base.mkdir(mode=0o700, exist_ok=False)
+          tools = [
+              ("actionlint", "rhysd/actionlint", "v1.7.12", "actionlint_1.7.12_linux_amd64.tar.gz", "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"),
+              ("hadolint", "hadolint/hadolint", "v2.15.1", "hadolint-linux-x86_64", "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507"),
+              ("trivy", "aquasecurity/trivy", "v0.77.0", "trivy_0.77.0_Linux-64bit.tar.gz", "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"),
+              ("syft", "anchore/syft", "v1.57.2", "syft_1.57.2_linux_amd64.tar.gz", "ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b"),
+          ]
+          for name, repo, tag, asset, expected in tools:
+              with tempfile.TemporaryDirectory(dir=base) as tmp:
+                  source = pathlib.Path(tmp) / asset
+                  request = urllib.request.Request(
+                      f"https://github.com/{repo}/releases/download/{tag}/{asset}",
+                      headers={"User-Agent": "GoreeCloud-quality-pilot"})
+                  h = hashlib.sha256()
+                  total = 0
+                  with urllib.request.urlopen(request, timeout=45) as response, source.open("xb") as out:
+                      while chunk := response.read(1024 * 1024):
+                          total += len(chunk)
+                          if total > 200 * 1024 * 1024:
+                              raise SystemExit("Release asset exceeds size bound")
+                          h.update(chunk)
+                          out.write(chunk)
+                  if h.hexdigest() != expected:
+                      raise SystemExit(f"{name}: release digest mismatch")
+                  target = base / name
+                  if asset.endswith(".tar.gz"):
+                      with tarfile.open(source) as archive:
+                          matches = [m for m in archive.getmembers()
+                                     if m.isfile() and pathlib.PurePosixPath(m.name).name == name]
+                          if len(matches) != 1 or matches[0].size > 400 * 1024 * 1024:
+                              raise SystemExit("Unexpected archive contents")
+                          with archive.extractfile(matches[0]) as inp, target.open("xb") as out:
+                              shutil.copyfileobj(inp, out)
+                  else:
+                      shutil.copyfile(source, target)
+                  with target.open("rb") as inp:
+                      if inp.read(4) != b"\x7fELF":
+                          raise SystemExit("Unexpected executable format")
+                  target.chmod(0o700)
+                  print(f"{name}: digest verified")
+          with open(os.environ["GITHUB_PATH"], "a") as output:
+              output.write(str(base) + "\n")
+          PY
+      - name: Inspect tracked source without executing it
+        env:
+          SYFT_CHECK_FOR_APP_UPDATE: 'false'
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, stat, subprocess, tempfile
+          workspace = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+              stage = pathlib.Path(temp) / "source"
+              stage.mkdir()
+              names = subprocess.check_output(["git", "ls-files", "-z"], cwd=workspace).split(b"\0")
+              files = []
+              total = 0
+              for raw in names:
+                  if not raw:
+                      continue
+                  rel = pathlib.Path(os.fsdecode(raw))
+                  if rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts:
+                      raise SystemExit("Unsafe tracked path")
+                  source = workspace / rel
+                  if any(p.is_symlink() for p in (source, *source.parents) if p != workspace and workspace in p.parents):
+                      raise SystemExit("Symlinked tracked path: manual review required")
+                  info = source.stat()
+                  if not stat.S_ISREG(info.st_mode):
+                      raise SystemExit("Nonregular tracked file: manual review required")
+                  total += info.st_size
+                  if info.st_size > 16 * 1024 * 1024 or total > 100 * 1024 * 1024 or len(files) >= 10000:
+                      raise SystemExit("Source size bound exceeded")
+                  target = stage / rel
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(source.read_bytes())
+                  files.append(rel)
+              def run(label, argv, *, validate=None):
+                  result = subprocess.run(argv, cwd=temp, capture_output=True, timeout=180)
+                  if result.returncode != 0 or (validate and not validate(result.stdout)):
+                      print(f"{label}: FAIL (diagnostics withheld; reproduce locally)")
+                      raise SystemExit(1)
+                  print(f"{label}: PASS")
+              workflows = [stage / p for p in files if p.parent.as_posix() == ".github/workflows" and p.suffix in (".yml", ".yaml")]
+              dockerfiles = [stage / p for p in files if p.name == "Dockerfile" or p.name.startswith("Dockerfile.")]
+              shells = [stage / p for p in files if p.suffix == ".sh"]
+              for group, tool, paths in (("workflow", "actionlint", workflows), ("Dockerfile", "hadolint", dockerfiles), ("shell", "shellcheck", shells)):
+                  if not paths:
+                      print(f"{group}: NOT APPLICABLE (no tracked files)")
+                  for path in paths:
+                      run(group, [tool, str(path)])
+              empty = pathlib.Path(temp) / "empty.ignore"
+              empty.write_text("")
+              run("secret scan", ["trivy", "fs", "--scanners", "secret", "--skip-db-update",
+                  "--skip-java-db-update", "--skip-check-update", "--offline-scan",
+                  "--disable-telemetry", "--skip-version-check", "--secret-config", "",
+                  "--ignorefile", str(empty), "--exit-code", "42", "--format", "json", str(stage)])
+              run("SBOM", ["syft", "scan", "dir:" + str(stage), "-o", "syft-json"],
+                  validate=lambda output: "artifacts" in json.loads(output))
+              print(f"Pilot inspected {len(files)} tracked files; not a release or security certification.")
+          PY
