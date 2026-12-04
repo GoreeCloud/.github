@@ -13,8 +13,19 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Install hash-pinned visual decoder into isolated test environment
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/gc-visual-tests"
+          "$RUNNER_TEMP/gc-visual-tests/bin/python" -m pip --isolated install --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r requirements/visual-decoder.txt
+          "$RUNNER_TEMP/gc-visual-tests/bin/python" -I -c 'import PIL; assert PIL.__version__ == "13.0.0"'
       - name: Verify original advisory adapter and governance
         run: |
-          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          "$RUNNER_TEMP/gc-visual-tests/bin/python" - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_*.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped:
+              raise SystemExit("Regression suite failed or skipped tests")
+          PY
           python3 -m py_compile scripts/slopmonster_advisory.py
           test -s README.md && test -s LICENSE
