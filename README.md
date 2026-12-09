@@ -8,7 +8,8 @@ This repository holds shared GitHub Actions workflows, bounded editorial-advisor
 
 - [Shared SlopMonster advisory](docs/slopmonster-advisory.md) is a non-blocking writing-pattern review and **not** a security scan or proof of AI authorship. Its reusable workflow fetches the external SlopMonster scorer separately at a reviewed commit; upstream scorer source is **not** vendored in this repository.
 - [GoreeCloud advisory adapter](scripts/slopmonster_advisory.py) is original bounded Python tooling for the shared review, with [synthetic tests](tests/test_slopmonster_advisory.py).
-- [Autonomous repository development guidance](docs/autonomous-repository-development.md) describes proposed workflows but does not grant elevated permissions or bypass branch protections.
+- [Shared engineering agent instructions](AGENTS.md) define repository-scoped first-party selection, capability-gap remediation and verification rules.
+- [Autonomous repository development guidance](docs/autonomous-repository-development.md) includes the reusable capability-gap checklist and six MIPS responsibilities. Neither document grants elevated permissions or bypasses branch protections.
 
 The scanner evaluates tracked prose in a read-only manner. Its results may be unavailable or incomplete; a green non-blocking job is **not** evidence that the scanner actually ran or that findings were cleared.
 
