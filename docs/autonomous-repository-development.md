@@ -1,6 +1,6 @@
 # Autonomous Repository and Source Development
 
-> Founder directive, November 12, 2026. Implementation guidance subordinate to the canonical `GoreeCloud/GoreeCloud-Instructions.md` in the authorized Google Drive. This file does not replace or amend that authority.
+> Founder directive, November 12, 2026. Implementation guidance subordinate to the canonical founder-approved Directive in OpenCloud. This file does not replace or amend that authority.
 
 When an authorized GoreeCloud task reveals a justified opportunity for an application, service, theme, integration, component, automation, tool, library, or other implementation, proactively build the source rather than stopping at an idea or placeholder.
 
@@ -9,10 +9,27 @@ When an authorized GoreeCloud task reveals a justified opportunity for an applic
 1. Inspect current governance, operational roles, relevant GitHub repositories and source, dependencies, and open tasks.
 2. Assess strategic value, feasibility, privacy, security, maintenance cost, and overlap. Prefer extending an appropriate existing repository; create a distinct repository only when its responsibility or lifecycle warrants separation.
 3. Implement functional, modular, maintainable source code in the selected repository. Include documentation, configuration, tests, and CI/security controls appropriate to maturity. Do not equate a README-only repository with implemented software.
-4. Apply GoreeCloud UI design language and integrate GoreeCloud Mesh, GoreeCloud Identity, GoreeShield privacy governance, and Wardveil cybersecurity controls where relevant, without falsely claiming integration.
+4. Assess the six mandatory platform responsibilities (GoreeCloud UI, GoreeCloud Mesh, GoreeCloud Identity, Open Sync, Wardveil and GoreeShield); implement and verify applicable integrations without overstating qualification.
 5. Verify code and dependencies, run available tests, respect branch protections and approvals, and distinguish written, tested, merged, released, and deployed states.
-6. Synchronize verified repository status with the canonical Drive inventory, relevant project documents, and task systems when the authorized integrations support it. Record blocked synchronization explicitly.
+6. Synchronize verified repository status with the canonical OpenCloud inventory, relevant project documents, and task systems when the authorized integrations support it. Record blocked synchronization explicitly.
 7. Within an active authorized interaction, proceed to the next justified, actionable priority and parallelize independent work when safe. Do not claim continuous unattended execution without an actual configured automation.
+
+## First-party selection and capability-gap remediation
+
+Prefer a verified, suitable GoreeCloud capability to third-party options. Where necessary, prefer qualified self-hosted open source, then other open source, and justify proprietary exceptions. Maintain safe continuity and preserve qualified existing authorities until a replacement is independently accepted.
+
+When a required capability is missing, inspect the owning repository and existing work. Start concrete remediation during the authorized interaction: implement and test an appropriate scoped change, update or open a PR or issue, or update/register an actionable item in the authoritative work-management system. General-purpose CLI gaps belong in UCLI; product-specific capabilities belong in their owning repositories.
+
+Use the following checklist in the existing issue, PR or task rather than creating duplicate records:
+
+- Required outcome and verified gap; owning product and affected scope.
+- Existing work and exact source or test evidence.
+- Acceptance criteria, dependencies, risk and applicable platform qualification.
+- Concrete remediation action, status and blockers.
+- Temporary fallback (if necessary), justification and reassessment trigger.
+- Verified completion evidence and canonical record synchronization.
+
+Keep private operational details and sensitive data out of public records. If remediation is blocked, record the limitation in an authorized private record and continue other safe work. Do not treat a task, documentation change or passing synthetic test as production qualification.
 
 ## Guardrails
 
