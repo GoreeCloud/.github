@@ -1,5 +1,7 @@
 # Autonomous Repository and Source Development
 
+> Internal document revision: rev.1 (first numbered baseline) · External document version: 1.0.0 (first numbered edition, proposed) · Last edited: 2026-12-09T20:52:47-06:00
+
 > Founder directive, November 12, 2026. Implementation guidance subordinate to the canonical founder-approved Directive in OpenCloud. This file does not replace or amend that authority.
 
 When an authorized GoreeCloud task reveals a justified opportunity for an application, service, theme, integration, component, automation, tool, library, or other implementation, proactively build the source rather than stopping at an idea or placeholder.
@@ -13,6 +15,10 @@ When an authorized GoreeCloud task reveals a justified opportunity for an applic
 5. Verify code and dependencies, run available tests, respect branch protections and approvals, and distinguish written, tested, merged, released, and deployed states.
 6. Synchronize verified repository status with the canonical OpenCloud inventory, relevant project documents, and task systems when the authorized integrations support it. Record blocked synchronization explicitly.
 7. Within an active authorized interaction, proceed to the next justified, actionable priority and parallelize independent work when safe. Do not claim continuous unattended execution without an actual configured automation.
+
+## Concurrent work registration
+
+During an active authorized interaction, create necessary commits, draft or reviewable pull requests, and repository issues while implementing work or registering tasks. Create needed tasks and projects in the designated work-management authority while work is underway; do not defer justified registration solely until closeout. Search existing work first, reuse its owning record, and link distinct implementation and planning evidence rather than mirroring competing status records. Verify identity, scope, visibility, and applicable write admission. Sequence shared-resource changes safely, verify each saved record, preserve blockers, and stop on uncertain writes rather than retrying blindly. Registration does not establish independent approval, completion, merge, release, deployment, or unattended automation. If registration is blocked, continue compatible authorized work and report the blocker.
 
 ## First-party selection and capability-gap remediation
 
