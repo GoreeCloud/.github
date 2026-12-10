@@ -1,6 +1,11 @@
 name: Development quality pilot
 on:
   workflow_call:
+    inputs:
+      go_source_vulnerability_assessment:
+        description: "Opt-in Go module source vulnerability evidence; not full release certification"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/development-quality.yml'
@@ -67,9 +72,52 @@ jobs:
       - name: Inspect tracked source without executing it
         env:
           SYFT_CHECK_FOR_APP_UPDATE: 'false'
+          GC_GO_SOURCE_VULNERABILITY_ASSESSMENT: ${{ inputs.go_source_vulnerability_assessment || false }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, stat, subprocess, tempfile
+          import datetime as dt
+
+          def require_fresh_db(metadata, now):
+              if not isinstance(metadata, dict) or type(metadata.get("Version")) is not int or metadata["Version"] != 2:
+                  raise ValueError("Invalid vulnerability database schema")
+              def stamp(name):
+                  value = metadata.get(name)
+                  if not isinstance(value, str) or not 1 <= len(value) <= 64:
+                      raise ValueError("Invalid database timestamp")
+                  result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                  if result.tzinfo is None:
+                      raise ValueError("Database timestamp requires timezone")
+                  return result
+              updated, downloaded, next_update = (stamp(n) for n in ("UpdatedAt", "DownloadedAt", "NextUpdate"))
+              if not (updated <= downloaded <= now and updated <= now < next_update and now - updated <= dt.timedelta(hours=48)):
+                  raise ValueError("Vulnerability database stale or inconsistent")
+
+          def check_go_report(report, expected):
+              if not expected or not isinstance(report, dict) or type(report.get("SchemaVersion")) is not int or report["SchemaVersion"] != 2:
+                  raise ValueError("Missing module scope or invalid scanner report")
+              results = report.get("Results")
+              if not isinstance(results, list) or not results:
+                  raise ValueError("No scanner results")
+              seen = set()
+              for result in results:
+                  if not isinstance(result, dict):
+                      raise ValueError("Malformed scanner result")
+                  findings = result.get("Vulnerabilities")
+                  if findings is not None and (not isinstance(findings, list) or findings):
+                      raise ValueError("Vulnerability findings or malformed result: owner review required")
+                  if result.get("Type") == "gomod":
+                      target = result.get("Target")
+                      if (result.get("Class") != "lang-pkgs" or not isinstance(target, str) or target not in expected or target in seen):
+                          raise ValueError("Unexpected or duplicate Go module result")
+                      packages = result.get("Packages")
+                      if not isinstance(packages, list) or not packages or any(not isinstance(p, dict) for p in packages):
+                          raise ValueError("Go module dependency inventory missing")
+                      seen.add(target)
+              if seen != expected:
+                  raise ValueError("Not every tracked Go module was assessed")
+              return len(seen)
+
           workspace = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
           with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
               stage = pathlib.Path(temp) / "source"
@@ -130,5 +178,43 @@ jobs:
               run("secret scan", secret_args + [str(stage)])
               run("SBOM", ["syft", "scan", "--config", str(policy), "dir:" + str(stage), "-o", "syft-json"],
                   validate=lambda output: "artifacts" in json.loads(output))
+              if os.environ.get("GC_GO_SOURCE_VULNERABILITY_ASSESSMENT") == "true":
+                  expected = {p.as_posix() for p in files if p.name == "go.mod"}
+                  if not expected:
+                      raise SystemExit("Go source assessment requested without tracked Go modules")
+                  cache = pathlib.Path(temp) / "vulnerability-cache"
+                  common = ["trivy", "fs", "--config", "", "--cache-dir", str(cache),
+                            "--disable-telemetry", "--skip-version-check", "--skip-check-update",
+                            "--db-repository", "ghcr.io/aquasecurity/trivy-db:2"]
+                  run("vulnerability database refresh", common + ["--download-db-only", "--timeout", "120s", str(stage)])
+                  db = cache / "db"
+                  metadata_path, data_path = db / "metadata.json", db / "trivy.db"
+                  def verify_db():
+                      if (metadata_path.is_symlink() or data_path.is_symlink()
+                              or not metadata_path.is_file() or not data_path.is_file()
+                              or not 0 < metadata_path.stat().st_size <= 16384
+                              or data_path.stat().st_size <= 0):
+                          raise SystemExit("Vulnerability database files invalid")
+                      try:
+                          require_fresh_db(json.loads(metadata_path.read_text()), dt.datetime.now(dt.timezone.utc))
+                      except (ValueError, TypeError, OverflowError, OSError):
+                          raise SystemExit("Vulnerability database freshness invalid") from None
+                  verify_db()
+                  report_path = pathlib.Path(temp) / "vulnerability-report.json"
+                  run("source vulnerability scan execution", common + [
+                      "--skip-db-update", "--skip-java-db-update", "--offline-scan",
+                      "--scanners", "vuln", "--ignorefile", str(empty), "--ignore-unfixed=false",
+                      "--list-all-pkgs", "--exit-code", "0", "--format", "json", "--output", str(report_path),
+                      "--timeout", "120s", str(stage)])
+                  verify_db()
+                  if not report_path.is_file() or not 0 < report_path.stat().st_size <= 32 * 1024 * 1024:
+                      raise SystemExit("Source vulnerability report absent or oversized")
+                  try:
+                      count = check_go_report(json.loads(report_path.read_text()), expected)
+                  except (ValueError, TypeError, OSError):
+                      raise SystemExit("Source vulnerability evidence blocked: inspect privately") from None
+                  print(f"Go source vulnerability check: PASS for {count} tracked modules; artifact/runtime assessment still required")
+              else:
+                  print("Go source vulnerability assessment: NOT REQUESTED; not release evidence")
               print(f"Pilot inspected {len(files)} tracked files; not a release or security certification.")
           PY
