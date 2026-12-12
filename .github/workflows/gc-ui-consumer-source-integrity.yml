@@ -1,0 +1,40 @@
+name: GC UI consumer source integrity pilot
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Explicit supported consumer
+        required: true
+        type: choice
+        options:
+          - launcher
+          - apk-installer
+          - dialer
+      consumer_commit:
+        description: Immutable 40-character consumer commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Require trusted shared main workflow
+        env:
+          WORKFLOW_REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          test "$WORKFLOW_REPO" = GoreeCloud/.github
+          test "$WORKFLOW_REF" = refs/heads/main
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify consumer immutable source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          CONSUMER_COMMIT: ${{ inputs.consumer_commit }}
+        run: python3 -I scripts/gc_ui_verify.py "$TARGET" "$CONSUMER_COMMIT"
