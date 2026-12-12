@@ -1,6 +1,6 @@
 # Autonomous Repository and Source Development
 
-> Internal document revision: rev.1 (first numbered baseline) · External document version: 1.0.0 (first numbered edition, proposed) · Last edited: 2026-12-09T20:52:47-06:00
+> Internal document revision: rev.2 · External document version: 1.0.0 (first numbered edition, proposed) · Last edited: 2026-12-12T22:44:15Z
 
 > Founder directive, November 12, 2026. Implementation guidance subordinate to the canonical founder-approved Directive in OpenCloud. This file does not replace or amend that authority.
 
@@ -18,7 +18,9 @@ When an authorized GoreeCloud task reveals a justified opportunity for an applic
 
 ## Concurrent work registration
 
-During an active authorized interaction, create necessary commits, draft or reviewable pull requests, and repository issues while implementing work or registering tasks. Create needed tasks and projects in the designated work-management authority while work is underway; do not defer justified registration solely until closeout. Search existing work first, reuse its owning record, and link distinct implementation and planning evidence rather than mirroring competing status records. Verify identity, scope, visibility, and applicable write admission. Sequence shared-resource changes safely, verify each saved record, preserve blockers, and stop on uncertain writes rather than retrying blindly. Registration does not establish independent approval, completion, merge, release, deployment, or unattended automation. If registration is blocked, continue compatible authorized work and report the blocker.
+During active authorized work, perform compatible repository actions, task/project registration and updates, canonical Markdown documentation maintenance, tests, security checks, integration validation and other justified supporting operations concurrently at the point of need. Do not defer useful supporting actions solely until closeout. Use the qualified, authorized owning system for each class of record: GitHub or GoreeCloud Code for repository-native work; Plane or an explicitly accepted successor for work management; OpenCloud or an explicitly accepted successor for canonical documentation. Do not infer a service cutover from product naming or source availability.
+
+Create meaningful commits, reviewable PRs, repository issues and checks when justified. Create or update necessary work items and maintain relevant documentation as implementation develops. Search and reuse existing records first; link distinct implementation and planning evidence without duplicating editable status. Maintain accurate metadata, progress, acceptance criteria and blockers. Sequence shared-resource changes safely, verify each saved record, and stop on uncertain writes rather than retrying blindly. Respect scope, privacy, visibility, security, write admission, branch protections and release gates. Registration does not establish approval, completion, merge, release, deployment or unattended automation. Continue compatible authorized work if a system is blocked and report outstanding synchronization.
 
 ## First-party selection and capability-gap remediation
 
