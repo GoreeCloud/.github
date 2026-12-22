@@ -1,6 +1,6 @@
 # Autonomous Repository and Source Development
 
-> Internal document revision: rev.1 (first numbered baseline) · External document version: 1.0.0 (first numbered edition, proposed) · Last edited: 2026-12-09T20:52:47-06:00
+> Internal document revision: rev.2 · External document version: 1.1.0 (active) · Last edited: 2026-12-22T12:50:03Z
 
 > Founder directive, November 12, 2026. Implementation guidance subordinate to the canonical founder-approved Directive in OpenCloud. This file does not replace or amend that authority.
 
@@ -22,7 +22,9 @@ During an active authorized interaction, create necessary commits, draft or revi
 
 ## First-party selection and capability-gap remediation
 
-Prefer a verified, suitable GoreeCloud capability to third-party options. Where necessary, prefer qualified self-hosted open source, then other open source, and justify proprietary exceptions. Maintain safe continuity and preserve qualified existing authorities until a replacement is independently accepted.
+Use the GoreeCloud first-party option whenever one exists for the job. This has been mandatory since the founder's December 22, 2026 directive. A missing feature is work to build into the first-party product, natively where possible, not a reason to choose a third-party one. Where no first-party option exists, prefer qualified self-hosted open source, then other open source, and justify proprietary exceptions.
+
+Existing services keep running and keep the real data until the first-party replacement reaches a verified Release Candidate, or a stricter gate set for that service, and its data migration, restore and rollback have been checked. Wrapping or renaming a third-party product does not close a gap. Open standards, proven libraries and established cryptography are still reused.
 
 When a required capability is missing, inspect the owning repository and existing work. Start concrete remediation during the authorized interaction: implement and test an appropriate scoped change, update or open a PR or issue, or update/register an actionable item in the authoritative work-management system. General-purpose CLI gaps belong in UCLI; product-specific capabilities belong in their owning repositories.
 
