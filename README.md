@@ -42,6 +42,10 @@ python3 scripts/gc-visual-compare baseline.png candidate.png \\
 
 Use verified source/build and capture metadata, same viewport/theme/scale/content and comparable runtime conditions; digest matching alone cannot establish those conditions. A matching image does not prove aesthetic quality, accessibility or functional acceptance. Keep baselines owner-approved, private screenshots private, and continue manual visual inspection. The tool does not supersede GC UI's existing browser evidence verifier. The source-integrity CI installs the exact hash-pinned wheel from requirements/visual-decoder.txt into a temporary virtual environment; all tests must execute without skips. Use a separately verified local environment for the CLI, not the system decoder. The hash identifies release bytes, not publisher attestation or complete vulnerability coverage. Process trusted screenshots only; no untrusted-image sandbox qualification is claimed.
 
+## GC UI source integrity pilot
+
+[Consumer source integrity](docs/gc-ui-consumer-source-integrity.md) provides read-only, exact-revision Compose dependency verification for three explicit consumers. Manual dispatch is opt-in after merge and hosted qualification; not a required check or release certification.
+
 ## Local verification
 
 ```sh
